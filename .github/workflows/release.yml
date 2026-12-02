@@ -175,3 +175,23 @@ jobs:
             gh release upload "$TAG" "$GITHUB_WORKSPACE/source/scripts/install.sh" --clobber --repo "$GITHUB_REPOSITORY"
           fi
           gh release edit "$TAG" --prerelease=false --latest --repo "$GITHUB_REPOSITORY"
+
+      - name: Announce to running apps
+        # Tells every DHbox that is open that this version is out, so the user
+        # is notified now instead of at the next daily check. The apps then ask
+        # GitHub themselves and check the signature as usual. Never fails the
+        # release: apps still find it within a day.
+        continue-on-error: true
+        env:
+          RELEASE_NOTIFY_TOKEN: ${{ secrets.RELEASE_NOTIFY_TOKEN }}
+        run: |
+          if [ -z "$RELEASE_NOTIFY_TOKEN" ]; then
+            echo "No RELEASE_NOTIFY_TOKEN secret: apps are not told, they find the release at their next daily check"
+            exit 0
+          fi
+          curl -fsS --retry 3 --max-time 20 -X POST \
+            -H "Authorization: Bearer $RELEASE_NOTIFY_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "{\"version\":\"$VERSION\"}" \
+            https://dhbox-license.mvdtech.workers.dev/api/releases/announce
+          echo
